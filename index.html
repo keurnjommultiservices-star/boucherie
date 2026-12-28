@@ -157,7 +157,7 @@ function gestion(){
 function quitter(){
   window.close(); // souvent refusé par le téléphone : on affiche alors l'écran de sortie
   $("#sous").textContent="À bientôt !";
-  $("#app").innerHTML=`<div class="card" style="text-align:center"><h2>Merci et à bientôt</h2><p>Pour fermer l'application, glissez depuis le bas de l'écran vers le haut (ou touchez le bouton Accueil).</p><button onclick="location.hash=''">Revenir à l'application</button></div>`;
+  $("#app").innerHTML=`<div class="card" style="text-align:center"><h2>Merci et à bientôt</h2><p>${/android/i.test(navigator.userAgent)?"En bas de l'écran, touchez le carré <b>▢</b>, puis faites glisser l'application pour la fermer. Le rond <b>◯</b> revient à l'accueil sans la fermer. Sans ces boutons, glissez du bas vers le haut.":"Glissez du bas de l'écran vers le haut et maintenez, puis faites glisser l'application vers le haut."}</p><button onclick="location.hash=''">Revenir à l'application</button></div>`;
 }
 function route(){
   document.querySelectorAll(".haut a").forEach(x=>x.classList.toggle("on",(x.getAttribute("href")==="#gestion")===(location.hash==="#gestion"||location.hash.startsWith("#cmd="))));

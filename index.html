@@ -1,0 +1,155 @@
+<!doctype html><html lang="fr"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Boucherie Yaye Ndeye Mané – Viande de bœuf</title>
+<meta name="theme-color" content="#7a1420">
+<link rel="manifest" href="manifest.webmanifest"><link rel="apple-touch-icon" href="icon.png">
+<style>
+*{box-sizing:border-box}body{margin:0;font:16px system-ui,sans-serif;background:#f6f3f0;color:#222}
+header{background:#7a1420;color:#fff;padding:18px;text-align:center}header h1{margin:0;font-size:22px}
+main{max-width:720px;margin:auto;padding:14px}
+.card{background:#fff;border-radius:10px;padding:14px;margin-bottom:14px;box-shadow:0 1px 3px #0002}
+h2{font-size:17px;margin:0 0 10px;color:#7a1420}
+label{display:block;font-size:14px;margin:8px 0 3px}
+input,select,textarea,button{width:100%;font:inherit;padding:10px;border:1px solid #ccc;border-radius:8px}
+button{background:#7a1420;color:#fff;border:0;margin-top:10px;cursor:pointer}
+button.s{width:auto;padding:6px 10px;margin:4px 4px 0 0;font-size:13px;background:#444}
+.total{font-size:22px;font-weight:700;margin-top:10px}
+nav{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:12px}nav button{width:auto;flex:1;margin:0;background:#bbb;color:#222}nav button.on{background:#7a1420;color:#fff}
+.kpis{display:grid;grid-template-columns:1fr 1fr;gap:8px}.kpi{background:#fff;border-radius:10px;padding:10px}.kpi b{display:block;font-size:19px}.kpi span{font-size:12px;color:#666}
+.row{border-bottom:1px solid #eee;padding:8px 0;font-size:14px}.neg{color:#b00020}
+.photos{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:14px}.photos img{width:100%;height:100%;object-fit:contain;background:#fff;border-radius:10px}
+footer{text-align:center;padding:14px}footer a{color:#999;font-size:13px}
+</style></head><body>
+<header><h1 id="nom"></h1><div id="sous"></div></header>
+<div style="max-width:720px;margin:auto;padding:0 14px"><button id="inst" hidden>📲 Installer l'application</button></div>
+<main id="app"></main>
+<footer><a href="#gestion">Espace gérant</a> · <a href="#">Commander</a></footer>
+<script>
+// ===== À MODIFIER AVANT MISE EN LIGNE =====
+const CONFIG={
+  nom:"Boucherie Yaye Ndeye Mané",
+  whatsapp:"221781402849",
+  prixVente:4500,   // FCFA/kg, prix de vente en gros
+  coutAchat:0       // calculé automatiquement à partir du dernier bœuf saisi
+};
+// ==========================================
+const KEY="boucherie-v1";
+const $=s=>document.querySelector(s);
+const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const f=n=>Math.round(n).toLocaleString("fr-FR")+" F";
+const kg=n=>(Math.round(n*100)/100).toLocaleString("fr-FR")+" kg";
+const jour=(d=new Date())=>new Date(d-d.getTimezoneOffset()*6e4).toISOString().slice(0,10);
+const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,6);
+let db={ventes:[],achats:[],pertes:[],prixVente:CONFIG.prixVente,coutAchat:CONFIG.coutAchat};
+try{Object.assign(db,JSON.parse(localStorage.getItem(KEY))||{})}catch(e){}
+let tab="bord";
+function save(){try{localStorage.setItem(KEY,JSON.stringify(db))}catch(e){alert("Enregistrement impossible sur cet appareil.")}}
+const sum=(a,fn)=>a.reduce((t,x)=>t+fn(x),0);
+const actives=()=>db.ventes.filter(v=>v.statut!=="Annulée");
+const stock=()=>sum(db.achats,a=>a.kg)-sum(actives(),v=>v.kg)-sum(db.pertes,p=>p.kg);
+
+function encode(o){return btoa(unescape(encodeURIComponent(JSON.stringify(o))))}
+function importer(texte){
+  const m=String(texte).match(/#cmd=([A-Za-z0-9+\/=]+)/);
+  if(!m)return "Aucun code de commande trouvé dans ce message.";
+  try{
+    const o=JSON.parse(decodeURIComponent(escape(atob(m[1]))));
+    const q=Number(o.kg); if(!(q>0&&q<=1000)||!o.id)throw 0;
+    if(db.ventes.some(v=>v.id===String(o.id)))return "Cette commande est déjà enregistrée.";
+    // le prix vient des réglages du gérant, jamais du message
+    db.ventes.push({id:String(o.id),date:jour(),client:String(o.nom||"").slice(0,80),tel:String(o.tel||"").slice(0,30),lieu:String(o.lieu||"").slice(0,200),pay:String(o.pay||"").slice(0,20),kg:q,prix:db.prixVente,cout:db.coutAchat,statut:"Nouvelle",paye:false,source:"WhatsApp"});
+    save();return "Commande ajoutée : "+kg(q);
+  }catch(e){return "Code de commande illisible."}
+}
+
+function client(){
+  $("#sous").textContent="Viande de bœuf fraîche – "+f(CONFIG.prixVente)+" le kg (gros)";
+  $("#app").innerHTML=`<div class="photos"><img src="boeuf.jpg" alt="Bœuf"><img src="viande.jpg" alt="Morceau de viande de bœuf"></div><form class="card" id="cmd"><h2>Commander</h2>
+  <label>Quantité (kg)</label><input name="kg" type="number" min="0.5" step="0.5" value="1" required>
+  <label>Votre nom</label><input name="nom" required>
+  <label>Téléphone</label><input name="tel" type="tel" required>
+  <label>Adresse de livraison</label><input name="lieu" required>
+  <label>Paiement</label><select name="pay"><option>Espèces</option><option>Wave</option></select>
+  <div class="total" id="tot"></div><button>Envoyer sur WhatsApp</button></form>`;
+  const F=$("#cmd"),maj=()=>$("#tot").textContent="Total : "+f((+F.kg.value||0)*CONFIG.prixVente);
+  F.oninput=maj;maj();
+  F.onsubmit=e=>{e.preventDefault();
+    const o={id:uid(),kg:+F.kg.value,nom:F.nom.value,tel:F.tel.value,lieu:F.lieu.value,pay:F.pay.value};
+    const lien=location.origin+location.pathname+"#cmd="+encode(o);
+    const msg=`Commande ${CONFIG.nom}\n${kg(o.kg)} de bœuf – ${f(o.kg*CONFIG.prixVente)}\nNom : ${o.nom}\nTél : ${o.tel}\nLivraison : ${o.lieu}\nPaiement : ${o.pay}\n\nEnregistrer : ${lien}`;
+    location.href="https://wa.me/"+CONFIG.whatsapp+"?text="+encodeURIComponent(msg);
+  };
+}
+
+function gestion(){
+  $("#sous").textContent="Espace gérant";
+  const tabs=[["bord","Tableau de bord"],["ventes","Ventes"],["stock","Stock"],["reglages","Réglages"]];
+  let h="<nav>"+tabs.map(t=>`<button data-t="${t[0]}" class="${tab===t[0]?"on":""}">${t[1]}</button>`).join("")+"</nav>";
+  if(tab==="bord"){
+    const bloc=(titre,filtre,filtrePerte)=>{
+      const v=actives().filter(x=>filtre(x.date)),ca=sum(v,x=>x.kg*x.prix),
+      marge=sum(v,x=>x.kg*(x.prix-x.cout))-sum(db.pertes.filter(p=>filtrePerte(p.date)),p=>p.kg*p.cout);
+      return `<div class="card"><h2>${titre}</h2><div class="kpis"><div class="kpi"><span>Vendu</span><b>${kg(sum(v,x=>x.kg))}</b></div><div class="kpi"><span>Chiffre d'affaires</span><b>${f(ca)}</b></div><div class="kpi"><span>Marge après pertes</span><b class="${marge<0?"neg":""}">${v.some(x=>!x.cout)?"Prix d'achat ?":f(marge)}</b></div><div class="kpi"><span>Encaissé</span><b>${f(sum(v.filter(x=>x.paye),x=>x.kg*x.prix))}</b></div></div></div>`};
+    const j=d=>d===jour(),m=d=>d.slice(0,7)===jour().slice(0,7);
+    h+=bloc("Aujourd'hui",j,j)+bloc("Ce mois",m,m)+`<div class="card">Stock théorique : <b class="${stock()<0?"neg":""}">${kg(stock())}</b><br>Reste à encaisser : <b>${f(sum(actives().filter(x=>!x.paye),x=>x.kg*x.prix))}</b></div>`;
+  }
+  if(tab==="ventes"){
+    h+=`<div class="card"><h2>Coller une commande WhatsApp</h2><textarea id="msg" rows="3"></textarea><button id="imp">Enregistrer la commande</button></div>
+    <form class="card" id="vente"><h2>Vente au comptoir</h2><label>Quantité (kg)</label><input name="kg" type="number" min="0.05" step="0.05" required><label>Client (facultatif)</label><input name="client"><label>Règlement</label><select name="p"><option value="1">Payé</option><option value="0">À crédit</option></select><button>Ajouter</button></form>
+    <div class="card"><h2>Historique</h2>`+([...db.ventes].reverse().map(v=>`<div class="row"><b>${kg(v.kg)} · ${f(v.kg*v.prix)}</b> — ${esc(v.date)} — ${esc(v.client||"Comptoir")} ${esc(v.tel)} ${esc(v.lieu)} ${esc(v.pay)}<br>${esc(v.statut)} · ${v.paye?"Payé":"Non payé"}<br>${v.statut!=="Annulée"?`${v.statut==="Nouvelle"?`<button class="s" data-a="livrer" data-id="${esc(v.id)}">Livrée</button>`:""}<button class="s" data-a="payer" data-id="${esc(v.id)}">${v.paye?"Marquer non payé":"Marquer payé"}</button><button class="s" data-a="annuler" data-id="${esc(v.id)}">Annuler</button>`:""}</div>`).join("")||"Aucune vente.")+"</div>";
+  }
+  if(tab==="stock"){
+    h+=`<form class="card" id="achat"><h2>Nouveau bœuf abattu</h2><label>Prix d'achat du bœuf (F)</label><input name="prix" type="number" min="0" step="any" required><label>Frais d'abattage et taxes (F)</label><input name="abat" type="number" min="0" step="any" value="0"><label>Transport et autres frais (F)</label><input name="transport" type="number" min="0" step="any" value="0"><label>Vente de la peau, des abats, etc. (F)</label><input name="autres" type="number" min="0" step="any" value="0"><label>Viande obtenue, vendue au kg (kg)</label><input name="kg" type="number" min="0" step="any" required><label>Poids vivant (kg, facultatif)</label><input name="vif" type="number" min="0" step="any" ><div class="total" id="res1"></div><button>Ajouter au stock</button></form>
+    <form class="card" id="perte"><h2>Perte (viande invendue ou abîmée)</h2><label>Quantité (kg)</label><input name="kg" type="number" min="0.05" step="0.05" required><button>Enregistrer la perte</button></form>
+    <div class="card"><h2>Mouvements</h2>`+([...db.achats.map(x=>({...x,t:"Achat",l:"achats"})),...db.pertes.map(x=>({...x,t:"Perte",l:"pertes"}))].sort((a,b)=>b.date.localeCompare(a.date)).map(x=>`<div class="row">${esc(x.date)} — ${x.t} ${kg(x.kg)} à ${f(x.cout)}/kg${x.prix?` (bœuf ${f(x.prix)}${x.vif?`, rendement ${Math.round(x.kg/x.vif*100)} %`:""})`:""} <button class="s" data-a="suppr" data-l="${x.l}" data-id="${esc(x.id)}">Supprimer</button></div>`).join("")||"Aucun mouvement.")+"</div>";
+  }
+  if(tab==="reglages"){
+    h+=`<form class="card" id="reg"><h2>Prix utilisés par le gérant</h2><label>Vente (FCFA/kg)</label><input name="v" type="number" min="1" value="${+db.prixVente}" required><button>Enregistrer</button><p>Le prix vu par les clients se change dans CONFIG (fichier index.html).</p></form>
+    <div class="card"><h2>Sauvegarde</h2><button id="exp">Télécharger la sauvegarde</button><label>Restaurer</label><input id="res" type="file" accept=".json"></div>`;
+  }
+  $("#app").innerHTML=h;
+  document.querySelectorAll("nav button").forEach(b=>b.onclick=()=>{tab=b.dataset.t;gestion()});
+  const on=(id,fn)=>{const F=$(id);if(F)F.onsubmit=e=>{e.preventDefault();fn(F);save();gestion()}};
+  on("#vente",F=>db.ventes.push({id:uid(),date:jour(),client:F.client.value,tel:"",lieu:"",pay:"",kg:+F.kg.value,prix:db.prixVente,cout:db.coutAchat,statut:"Livrée",paye:F.p.value==="1",source:"Comptoir"}));
+  const A=$("#achat");
+  if(A){
+    const n=k=>+A[k].value||0, cout=()=>(n("prix")+n("abat")+n("transport")-n("autres"))/n("kg");
+    A.oninput=()=>{const c=cout(),o=$("#res1");if(!(n("kg")>0&&n("prix")>0)){o.textContent="";return}
+      o.textContent="Coût : "+f(c)+"/kg — "+(c<db.prixVente?"gain de "+f((db.prixVente-c)*n("kg")):"PERTE de "+f((c-db.prixVente)*n("kg")))+" si tout est vendu";
+      o.className="total"+(c<db.prixVente?"":" neg")};
+    A.onsubmit=e=>{e.preventDefault();if(!(n("kg")>0&&cout()>0))return alert("Vérifiez les montants et le poids.");
+      db.coutAchat=cout();db.achats.push({id:uid(),date:jour(),kg:n("kg"),cout:cout(),prix:n("prix"),abat:n("abat"),transport:n("transport"),autres:n("autres"),vif:n("vif")});save();gestion()};
+  }
+  on("#perte",F=>!db.coutAchat?alert("Saisissez d'abord un achat avec son prix."):db.pertes.push({id:uid(),date:jour(),kg:+F.kg.value,cout:db.coutAchat}));
+  on("#reg",F=>{db.prixVente=+F.v.value});
+  document.querySelectorAll("[data-a]").forEach(b=>b.onclick=()=>{
+    const {a,id,l}=b.dataset,v=db.ventes.find(x=>x.id===id);
+    if((a==="annuler"||a==="suppr")&&!confirm("Confirmer ?"))return;
+    if(a==="livrer")v.statut="Livrée";
+    if(a==="payer")v.paye=!v.paye;
+    if(a==="annuler"){v.statut="Annulée";v.paye=false}
+    if(a==="suppr")db[l]=db[l].filter(x=>x.id!==id);
+    save();gestion();
+  });
+  if($("#imp"))$("#imp").onclick=()=>{alert(importer($("#msg").value));gestion()};
+  if($("#exp"))$("#exp").onclick=()=>{const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([JSON.stringify(db)],{type:"application/json"}));a.download="boucherie-"+jour()+".json";a.click()};
+  if($("#res"))$("#res").onchange=async e=>{try{const d=JSON.parse(await e.target.files[0].text());if(![d.ventes,d.achats,d.pertes].every(Array.isArray))throw 0;if(confirm("Remplacer toutes les données actuelles ?")){db=d;save();gestion()}}catch(x){alert("Fichier invalide.")}};
+}
+
+function route(){
+  $("#nom").textContent=CONFIG.nom;
+  if(location.hash.startsWith("#cmd=")){const r=importer(location.hash);history.replaceState(null,"","#gestion");tab="ventes";gestion();setTimeout(()=>alert(r),50);return}
+  location.hash==="#gestion"?gestion():client();
+}
+addEventListener("hashchange",route);route();
+let invite=null;const B=$("#inst");
+const ios=/iphone|ipad|ipod/i.test(navigator.userAgent),installee=matchMedia("(display-mode: standalone)").matches||navigator.standalone;
+B.hidden=!!installee;
+addEventListener("beforeinstallprompt",e=>{e.preventDefault();invite=e});
+addEventListener("appinstalled",()=>B.hidden=true);
+B.onclick=async()=>{
+  if(invite){invite.prompt();await invite.userChoice;invite=null;return}
+  alert(ios?"Sur iPhone : ouvrez ce site dans Safari, touchez le bouton Partager, puis « Sur l'écran d'accueil ».":"Ouvrez ce site dans Chrome, touchez le menu ⋮ puis « Installer l'application » ou « Ajouter à l'écran d'accueil ».");
+};
+if("serviceWorker" in navigator&&location.protocol==="https:")navigator.serviceWorker.register("sw.js");
+</script></body></html>

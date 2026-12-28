@@ -30,6 +30,8 @@ const CONFIG={
   nom:"Boucherie Yaye Ndeye Mané",
   whatsapp:"221781402849",
   prixVente:4500,   // FCFA/kg, prix de vente en gros
+  // Frais de livraison en FCFA. null = le gérant les confirme sur WhatsApp
+  zones:{"Almadies":null,"Centre Ville":null,"Sicap et environs":null,"Grand Yoff":null,"Autre zone":null},
   coutAchat:0       // calculé automatiquement à partir du dernier bœuf saisi
 };
 // ==========================================
@@ -46,6 +48,16 @@ let tab="bord";
 function save(){try{localStorage.setItem(KEY,JSON.stringify(db))}catch(e){alert("Enregistrement impossible sur cet appareil.")}}
 const sum=(a,fn)=>a.reduce((t,x)=>t+fn(x),0);
 const actives=()=>db.ventes.filter(v=>v.statut!=="Annulée");
+function numero(t){let n=String(t).replace(/\D/g,"").replace(/^00/,"");return n.length===9?"221"+n:n}
+const totalV=v=>v.kg*v.prix+(v.liv||0);
+function confirmer(v){
+  const champ=document.querySelector(`[data-liv="${CSS.escape(v.id)}"]`),liv=Number(champ.value);
+  if(champ.value===""||!(liv>=0))return alert("Saisissez le montant de la livraison (0 si gratuite).");
+  const tel=numero(v.tel);if(tel.length<11)return alert("Numéro du client incorrect : "+v.tel);
+  v.liv=liv;if(v.zone&&v.zone!=="Autre zone")(db.zones=db.zones||{})[v.zone]=liv;v.statut="Confirmée";save();
+  const msg=`${CONFIG.nom}\nBonjour ${v.client}, votre commande est confirmée.\nViande : ${kg(v.kg)} x ${f(v.prix)} = ${f(v.kg*v.prix)}\nLivraison : ${f(liv)}\nTOTAL À PAYER : ${f(totalV(v))}\nAdresse : ${v.zone?v.zone+", ":""}${v.lieu}\nPaiement : ${v.pay}`;
+  window.open("https://wa.me/"+tel+"?text="+encodeURIComponent(msg),"_blank");gestion();
+}
 const stock=()=>sum(db.achats,a=>a.kg)-sum(actives(),v=>v.kg)-sum(db.pertes,p=>p.kg);
 
 function encode(o){return btoa(unescape(encodeURIComponent(JSON.stringify(o))))}
@@ -57,7 +69,7 @@ function importer(texte){
     const q=Number(o.kg); if(!(q>0&&q<=1000)||!o.id)throw 0;
     if(db.ventes.some(v=>v.id===String(o.id)))return "Cette commande est déjà enregistrée.";
     // le prix vient des réglages du gérant, jamais du message
-    db.ventes.push({id:String(o.id),date:jour(),client:String(o.nom||"").slice(0,80),tel:String(o.tel||"").slice(0,30),lieu:String(o.lieu||"").slice(0,200),pay:String(o.pay||"").slice(0,20),kg:q,prix:db.prixVente,cout:db.coutAchat,statut:"Nouvelle",paye:false,source:"WhatsApp"});
+    db.ventes.push({id:String(o.id),date:jour(),client:String(o.nom||"").slice(0,80),tel:String(o.tel||"").slice(0,30),lieu:String(o.lieu||"").slice(0,200),zone:Object.hasOwn(CONFIG.zones,o.zone)?o.zone:"",pay:String(o.pay||"").slice(0,20),kg:q,prix:db.prixVente,cout:db.coutAchat,statut:"Nouvelle",paye:false,source:"WhatsApp"});
     save();return "Commande ajoutée : "+kg(q);
   }catch(e){return "Code de commande illisible."}
 }
@@ -68,15 +80,18 @@ function client(){
   <label>Quantité (kg)</label><input name="kg" type="number" min="0.5" step="0.5" value="1" required>
   <label>Votre nom</label><input name="nom" required>
   <label>Téléphone</label><input name="tel" type="tel" required>
+  <label>Zone de livraison</label><select name="zone" required><option value="">Choisir…</option>${Object.entries(CONFIG.zones).map(([z,m])=>`<option value="${esc(z)}">${esc(z)}${m!=null?" – "+f(m):""}</option>`).join("")}</select>
   <label>Adresse de livraison</label><input name="lieu" required>
   <label>Paiement</label><select name="pay"><option>Espèces</option><option>Wave</option></select>
-  <div class="total" id="tot"></div><button>Envoyer sur WhatsApp</button></form>`;
-  const F=$("#cmd"),maj=()=>$("#tot").textContent="Total : "+f((+F.kg.value||0)*CONFIG.prixVente);
+  <div class="total" id="tot"></div><small id="note"></small><button>Envoyer sur WhatsApp</button></form>`;
+  const F=$("#cmd"),maj=()=>{const m=CONFIG.zones[F.zone.value];
+    $("#tot").textContent="Total : "+f((+F.kg.value||0)*CONFIG.prixVente+(m||0));
+    $("#note").textContent=m!=null?"Livraison comprise, à confirmer par le gérant.":"Hors livraison. Le gérant vous confirme les frais sur WhatsApp."};
   F.oninput=maj;maj();
   F.onsubmit=e=>{e.preventDefault();
-    const o={id:uid(),kg:+F.kg.value,nom:F.nom.value,tel:F.tel.value,lieu:F.lieu.value,pay:F.pay.value};
+    const o={id:uid(),kg:+F.kg.value,nom:F.nom.value,tel:F.tel.value,zone:F.zone.value,lieu:F.lieu.value,pay:F.pay.value};
     const lien=location.origin+location.pathname+"#cmd="+encode(o);
-    const msg=`Commande ${CONFIG.nom}\n${kg(o.kg)} de bœuf – ${f(o.kg*CONFIG.prixVente)}\nNom : ${o.nom}\nTél : ${o.tel}\nLivraison : ${o.lieu}\nPaiement : ${o.pay}\n\nEnregistrer : ${lien}`;
+    const msg=`Commande ${CONFIG.nom}\n${kg(o.kg)} de bœuf – ${f(o.kg*CONFIG.prixVente)}\nNom : ${o.nom}\nTél : ${o.tel}\nZone : ${o.zone}\nAdresse : ${o.lieu}\nPaiement : ${o.pay}\nFrais de livraison : ${CONFIG.zones[o.zone]!=null?f(CONFIG.zones[o.zone])+" (à confirmer)":"à confirmer par le gérant"}\n\nEnregistrer : ${lien}`;
     location.href="https://wa.me/"+CONFIG.whatsapp+"?text="+encodeURIComponent(msg);
   };
 }
@@ -89,14 +104,14 @@ function gestion(){
     const bloc=(titre,filtre,filtrePerte)=>{
       const v=actives().filter(x=>filtre(x.date)),ca=sum(v,x=>x.kg*x.prix),
       marge=sum(v,x=>x.kg*(x.prix-x.cout))-sum(db.pertes.filter(p=>filtrePerte(p.date)),p=>p.kg*p.cout);
-      return `<div class="card"><h2>${titre}</h2><div class="kpis"><div class="kpi"><span>Vendu</span><b>${kg(sum(v,x=>x.kg))}</b></div><div class="kpi"><span>Chiffre d'affaires</span><b>${f(ca)}</b></div><div class="kpi"><span>Marge après pertes</span><b class="${marge<0?"neg":""}">${v.some(x=>!x.cout)?"Prix d'achat ?":f(marge)}</b></div><div class="kpi"><span>Encaissé</span><b>${f(sum(v.filter(x=>x.paye),x=>x.kg*x.prix))}</b></div></div></div>`};
+      return `<div class="card"><h2>${titre}</h2><div class="kpis"><div class="kpi"><span>Vendu</span><b>${kg(sum(v,x=>x.kg))}</b></div><div class="kpi"><span>Chiffre d'affaires</span><b>${f(ca)}</b></div><div class="kpi"><span>Marge après pertes</span><b class="${marge<0?"neg":""}">${v.some(x=>!x.cout)?"Prix d'achat ?":f(marge)}</b></div><div class="kpi"><span>Encaissé</span><b>${f(sum(v.filter(x=>x.paye),totalV))}</b></div></div></div>`};
     const j=d=>d===jour(),m=d=>d.slice(0,7)===jour().slice(0,7);
-    h+=bloc("Aujourd'hui",j,j)+bloc("Ce mois",m,m)+`<div class="card">Stock théorique : <b class="${stock()<0?"neg":""}">${kg(stock())}</b><br>Reste à encaisser : <b>${f(sum(actives().filter(x=>!x.paye),x=>x.kg*x.prix))}</b></div>`;
+    h+=bloc("Aujourd'hui",j,j)+bloc("Ce mois",m,m)+`<div class="card">Stock théorique : <b class="${stock()<0?"neg":""}">${kg(stock())}</b><br>Reste à encaisser : <b>${f(sum(actives().filter(x=>!x.paye),totalV))}</b></div>`;
   }
   if(tab==="ventes"){
     h+=`<div class="card"><h2>Coller une commande WhatsApp</h2><textarea id="msg" rows="3"></textarea><button id="imp">Enregistrer la commande</button></div>
     <form class="card" id="vente"><h2>Vente au comptoir</h2><label>Quantité (kg)</label><input name="kg" type="number" min="0.05" step="0.05" required><label>Client (facultatif)</label><input name="client"><label>Règlement</label><select name="p"><option value="1">Payé</option><option value="0">À crédit</option></select><button>Ajouter</button></form>
-    <div class="card"><h2>Historique</h2>`+([...db.ventes].reverse().map(v=>`<div class="row"><b>${kg(v.kg)} · ${f(v.kg*v.prix)}</b> — ${esc(v.date)} — ${esc(v.client||"Comptoir")} ${esc(v.tel)} ${esc(v.lieu)} ${esc(v.pay)}<br>${esc(v.statut)} · ${v.paye?"Payé":"Non payé"}<br>${v.statut!=="Annulée"?`${v.statut==="Nouvelle"?`<button class="s" data-a="livrer" data-id="${esc(v.id)}">Livrée</button>`:""}<button class="s" data-a="payer" data-id="${esc(v.id)}">${v.paye?"Marquer non payé":"Marquer payé"}</button><button class="s" data-a="annuler" data-id="${esc(v.id)}">Annuler</button>`:""}</div>`).join("")||"Aucune vente.")+"</div>";
+    <div class="card"><h2>Historique</h2>`+([...db.ventes].reverse().map(v=>`<div class="row"><b>${kg(v.kg)} · ${f(totalV(v))}</b>${v.liv!=null?` (dont livraison ${f(v.liv)})`:""} — ${esc(v.date)} — ${esc(v.client||"Comptoir")} ${esc(v.tel)} ${v.zone?"["+esc(v.zone)+"] ":""}${esc(v.lieu)} ${esc(v.pay)}<br>${esc(v.statut)} · ${v.paye?"Payé":"Non payé"}<br>${v.source==="WhatsApp"&&(v.statut==="Nouvelle"||v.statut==="Confirmée")?`<label>Frais de livraison (F)</label><input type="number" min="0" step="any" data-liv="${esc(v.id)}" value="${v.liv??db.zones?.[v.zone]??""}"><button data-a="confirmer" data-id="${esc(v.id)}">${v.statut==="Confirmée"?"Renvoyer la confirmation":"Confirmer au client sur WhatsApp"}</button>`:""}${v.statut!=="Annulée"?`${v.statut==="Nouvelle"||v.statut==="Confirmée"?`<button class="s" data-a="livrer" data-id="${esc(v.id)}">Livrée</button>`:""}<button class="s" data-a="payer" data-id="${esc(v.id)}">${v.paye?"Marquer non payé":"Marquer payé"}</button><button class="s" data-a="annuler" data-id="${esc(v.id)}">Annuler</button>`:""}</div>`).join("")||"Aucune vente.")+"</div>";
   }
   if(tab==="stock"){
     h+=`<form class="card" id="achat"><h2>Nouveau bœuf abattu</h2><label>Prix d'achat du bœuf (F)</label><input name="prix" type="number" min="0" step="any" required><label>Frais d'abattage et taxes (F)</label><input name="abat" type="number" min="0" step="any" value="0"><label>Transport et autres frais (F)</label><input name="transport" type="number" min="0" step="any" value="0"><label>Vente de la peau, des abats, etc. (F)</label><input name="autres" type="number" min="0" step="any" value="0"><label>Viande obtenue, vendue au kg (kg)</label><input name="kg" type="number" min="0" step="any" required><label>Poids vivant (kg, facultatif)</label><input name="vif" type="number" min="0" step="any" ><div class="total" id="res1"></div><button>Ajouter au stock</button></form>
@@ -105,6 +120,7 @@ function gestion(){
   }
   if(tab==="reglages"){
     h+=`<form class="card" id="reg"><h2>Prix utilisés par le gérant</h2><label>Vente (FCFA/kg)</label><input name="v" type="number" min="1" value="${+db.prixVente}" required><button>Enregistrer</button><p>Le prix vu par les clients se change dans CONFIG (fichier index.html).</p></form>
+    <form class="card" id="tarifs"><h2>Frais de livraison par destination</h2>${Object.keys(CONFIG.zones).filter(z=>z!=="Autre zone").map(z=>`<label>${esc(z)} (F)</label><input name="${esc(z)}" type="number" min="0" step="any" value="${db.zones?.[z]??""}">`).join("")}<button>Enregistrer les tarifs</button></form>
     <div class="card"><h2>Sauvegarde</h2><button id="exp">Télécharger la sauvegarde</button><label>Restaurer</label><input id="res" type="file" accept=".json"></div>`;
   }
   $("#app").innerHTML=h;
@@ -121,10 +137,12 @@ function gestion(){
       db.coutAchat=cout();db.achats.push({id:uid(),date:jour(),kg:n("kg"),cout:cout(),prix:n("prix"),abat:n("abat"),transport:n("transport"),autres:n("autres"),vif:n("vif")});save();gestion()};
   }
   on("#perte",F=>!db.coutAchat?alert("Saisissez d'abord un achat avec son prix."):db.pertes.push({id:uid(),date:jour(),kg:+F.kg.value,cout:db.coutAchat}));
+  on("#tarifs",F=>{db.zones={};for(const i of F.querySelectorAll("input"))if(i.value!=="")db.zones[i.name]=+i.value});
   on("#reg",F=>{db.prixVente=+F.v.value});
   document.querySelectorAll("[data-a]").forEach(b=>b.onclick=()=>{
     const {a,id,l}=b.dataset,v=db.ventes.find(x=>x.id===id);
     if((a==="annuler"||a==="suppr")&&!confirm("Confirmer ?"))return;
+    if(a==="confirmer")return confirmer(v);
     if(a==="livrer")v.statut="Livrée";
     if(a==="payer")v.paye=!v.paye;
     if(a==="annuler"){v.statut="Annulée";v.paye=false}

@@ -18,12 +18,12 @@ nav{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:12px}nav button{width:auto
 .kpis{display:grid;grid-template-columns:1fr 1fr;gap:8px}.kpi{background:#fff;border-radius:10px;padding:10px}.kpi b{display:block;font-size:19px}.kpi span{font-size:12px;color:#666}
 .row{border-bottom:1px solid #eee;padding:8px 0;font-size:14px}.neg{color:#b00020}
 .photos{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:14px}.photos img{width:100%;height:100%;object-fit:contain;background:#fff;border-radius:10px}
-footer{text-align:center;padding:14px}footer a{color:#999;font-size:13px}
+nav.haut{max-width:720px;margin:12px auto;padding:0 14px}nav.haut a{flex:1;text-align:center;padding:14px 6px;font-size:20px;font-weight:700;text-decoration:none;border:2px solid #7a1420;border-radius:10px;color:#7a1420;background:#fff}nav.haut a.on{background:#7a1420;color:#fff}
 </style></head><body>
 <header><h1 id="nom"></h1><div id="sous"></div></header>
+<nav class="haut"><a href="#">Commander</a><a href="#gestion">Espace gérant</a></nav>
 <div style="max-width:720px;margin:auto;padding:0 14px"><button id="inst" hidden>📲 Installer l'application</button></div>
 <main id="app"></main>
-<footer><a href="#gestion">Espace gérant</a> · <a href="#">Commander</a></footer>
 <script>
 // ===== À MODIFIER AVANT MISE EN LIGNE =====
 const CONFIG={
@@ -108,7 +108,7 @@ function gestion(){
     <div class="card"><h2>Sauvegarde</h2><button id="exp">Télécharger la sauvegarde</button><label>Restaurer</label><input id="res" type="file" accept=".json"></div>`;
   }
   $("#app").innerHTML=h;
-  document.querySelectorAll("nav button").forEach(b=>b.onclick=()=>{tab=b.dataset.t;gestion()});
+  document.querySelectorAll("#app nav button").forEach(b=>b.onclick=()=>{tab=b.dataset.t;gestion()});
   const on=(id,fn)=>{const F=$(id);if(F)F.onsubmit=e=>{e.preventDefault();fn(F);save();gestion()}};
   on("#vente",F=>db.ventes.push({id:uid(),date:jour(),client:F.client.value,tel:"",lieu:"",pay:"",kg:+F.kg.value,prix:db.prixVente,cout:db.coutAchat,statut:"Livrée",paye:F.p.value==="1",source:"Comptoir"}));
   const A=$("#achat");
@@ -137,6 +137,7 @@ function gestion(){
 }
 
 function route(){
+  document.querySelectorAll(".haut a").forEach(x=>x.classList.toggle("on",(x.getAttribute("href")==="#gestion")===(location.hash==="#gestion"||location.hash.startsWith("#cmd="))));
   $("#nom").textContent=CONFIG.nom;
   if(location.hash.startsWith("#cmd=")){const r=importer(location.hash);history.replaceState(null,"","#gestion");tab="ventes";gestion();setTimeout(()=>alert(r),50);return}
   location.hash==="#gestion"?gestion():client();

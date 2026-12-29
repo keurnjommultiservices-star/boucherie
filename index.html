@@ -19,16 +19,17 @@ nav{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:12px}nav button{width:auto
 .row{border-bottom:1px solid #eee;padding:8px 0;font-size:14px}.neg{color:#b00020}
 .photos{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:14px}.photos img{width:100%;height:100%;object-fit:contain;background:#fff;border-radius:10px}
 nav.haut{max-width:720px;margin:12px auto;padding:0 14px}nav.haut a{flex:1;text-align:center;padding:14px 6px;font-size:17px;font-weight:700;text-decoration:none;border:2px solid #7a1420;border-radius:10px;color:#7a1420;background:#fff}nav.haut a.on{background:#7a1420;color:#fff}
+nav.haut a[hidden]{display:none}
 </style></head><body>
 <header><h1 id="nom"></h1><div id="sous"></div></header>
-<nav class="haut"><a href="#">Commander</a><a href="#gestion">Espace gérant</a><a href="#quitter">Quitter</a></nav>
+<nav class="haut"><a href="#">Commander</a><a href="#gestion" id="lienG" hidden>Espace gérant</a><a href="#quitter">Quitter</a></nav>
 <div style="max-width:720px;margin:auto;padding:0 14px"><button id="inst" hidden>📲 Installer l'application</button></div>
 <main id="app"></main>
 <script>
 // ===== À MODIFIER AVANT MISE EN LIGNE =====
 const CONFIG={
   nom:"Boucherie Yaye Ndeye Mané",
-  whatsapp:"221781402849",
+  whatsapp:"221784639696",
   prixVente:4500,   // FCFA/kg, prix de vente en gros
   // Frais de livraison en FCFA. null = le gérant les confirme sur WhatsApp
   zones:{"Almadies":null,"Centre Ville":null,"Sicap et environs":null,"Grand Yoff":null,"Autre zone":null},
@@ -159,10 +160,21 @@ function quitter(){
   $("#sous").textContent="À bientôt !";
   $("#app").innerHTML=`<div class="card" style="text-align:center"><h2>Merci et à bientôt</h2><p>${/android/i.test(navigator.userAgent)?"En bas de l'écran, touchez le carré <b>▢</b>, puis faites glisser l'application pour la fermer. Le rond <b>◯</b> revient à l'accueil sans la fermer. Sans ces boutons, glissez du bas vers le haut.":"Glissez du bas de l'écran vers le haut et maintenez, puis faites glisser l'application vers le haut."}</p><button onclick="location.hash=''">Revenir à l'application</button></div>`;
 }
+// Bouton gérant : visible seulement sur le téléphone du gérant
+// (ouverture de l'adresse #gestion, ou 5 touches sur le nom de la boucherie)
+function montrerGerant(activer){
+  try{if(activer)localStorage.setItem("boucherie-gerant","1");activer=activer||localStorage.getItem("boucherie-gerant")==="1"}catch(e){}
+  $("#lienG").hidden=!activer;
+}
+let touches=0,fin;
+$("#nom").onclick=()=>{clearTimeout(fin);fin=setTimeout(()=>touches=0,3000);if(++touches>=5){touches=0;montrerGerant(true);location.hash="#gestion"}};
 function route(){
+  montrerGerant(location.hash==="#gestion");
   document.querySelectorAll(".haut a").forEach(x=>x.classList.toggle("on",(x.getAttribute("href")==="#gestion")===(location.hash==="#gestion"||location.hash.startsWith("#cmd="))));
   $("#nom").textContent=CONFIG.nom;
-  if(location.hash.startsWith("#cmd=")){const r=importer(location.hash);history.replaceState(null,"","#gestion");tab="ventes";gestion();setTimeout(()=>alert(r),50);return}
+  if(location.hash.startsWith("#cmd=")){
+    let g=false;try{g=localStorage.getItem("boucherie-gerant")==="1"}catch(e){}
+    if(!g){history.replaceState(null,"",location.pathname);client();return}const r=importer(location.hash);history.replaceState(null,"","#gestion");tab="ventes";gestion();setTimeout(()=>alert(r),50);return}
   location.hash==="#quitter"?quitter():location.hash==="#gestion"?gestion():client();
 }
 addEventListener("hashchange",route);route();
